@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuantFactor AI — Multi-Factor Portfolio Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>QuantFactor AI</h1>
+        <span class="subtitle">AI Quant Multi-Factor Portfolio Studio &amp; Risk Engine</span>
+      </div>
+    </div>
+    <div class="status-pill" id="dataset-badge">Loading universe...</div>
+    <div class="top-actions">
+      <a href="/docs" target="_blank" class="btn btn-ghost">REST API Docs</a>
+      <button id="btn-reset-data" class="btn btn-ghost" title="Reset to default simulated market">Reset Universe</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="studio">1. Strategy Studio &amp; Backtest</button>
+    <button class="tab" data-tab="factors">2. 10-Factor Lab &amp; Correlations</button>
+    <button class="tab" data-tab="compare">3. Optimizer &amp; AI Benchmark</button>
+    <button class="tab" data-tab="risk">4. Risk, Attribution &amp; Stress Lab</button>
+    <button class="tab" data-tab="screener">5. Factor Screener &amp; CSV Lab</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: STRATEGY STUDIO -->
+    <section id="tab-studio" class="tab-panel active">
+      <div class="studio-grid">
+        <aside class="card controls-panel">
+          <h2>Strategy Configuration</h2>
+          <div class="field">
+            <label>Factor Styles (Select 1–10)</label>
+            <div id="factor-checkboxes" class="chip-grid"></div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="weighting-method">Weighting / AI Optimizer</label>
+              <select id="weighting-method"></select>
+            </div>
+            <div class="field">
+              <label for="timing-mode">Dynamic Timing Mode</label>
+              <select id="timing-mode"></select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="combination-mode">Construction Mode</label>
+              <select id="combination-mode">
+                <option value="blending">Factor Blending (Integrated Score)</option>
+                <option value="layering">Factor Layering (Sleeve Mix)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="rebalance-mode">Rebalancing Strategy</label>
+              <select id="rebalance-mode"></select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="top-n">Top-N Holdings</label>
+              <input id="top-n" type="number" min="5" max="60" value="25" />
+            </div>
+            <div class="field">
+              <label for="max-weight">Max Stock Weight (%)</label>
+              <input id="max-weight" type="number" min="2" max="50" value="8" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="cost-bps">Trading Cost (bps)</label>
+              <input id="cost-bps" type="number" min="0" max="100" value="15" />
+            </div>
+            <div class="field">
+              <label for="timing-tilt">Timing Tilt Strength</label>
+              <input id="timing-tilt" type="number" min="0" max="1" step="0.05" value="0.35" />
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <label class="toggle"><input type="checkbox" id="sector-neutral" /> Sector Neutralization</label>
+            <label class="toggle"><input type="checkbox" id="crash-protection" checked /> Factor Crash Guard</label>
+          </div>
+
+          <button id="btn-run-backtest" class="btn btn-primary btn-full">Run Walk-Forward Backtest</button>
+        </aside>
+
+        <div class="results-col">
+          <div class="kpi-grid" id="kpi-cards"></div>
+
+          <div class="card chart-card">
+            <div class="card-head">
+              <h3>Cumulative Wealth Curve vs Cap-Weighted Benchmark</h3>
+              <span class="tag" id="regime-summary">—</span>
+            </div>
+            <div class="chart-wrap"><canvas id="chart-equity"></canvas></div>
+          </div>
+
+          <div class="two-col">
+            <div class="card chart-card">
+              <h3>Underwater Drawdown (%)</h3>
+              <div class="chart-wrap-sm"><canvas id="chart-drawdown"></canvas></div>
+            </div>
+            <div class="card chart-card">
+              <h3>Dynamic Factor Weights Evolution</h3>
+              <div class="chart-wrap-sm"><canvas id="chart-factor-weights"></canvas></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Latest Portfolio Holdings</h3>
+            <div class="table-wrap">
+              <table id="table-holdings">
+                <thead>
+                  <tr>
+                    <th>Ticker</th><th>Name</th><th>Sector</th><th>Weight</th>
+                    <th>Composite</th><th>Mkt Cap ($B)</th><th>ADV ($M)</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 10-FACTOR LAB -->
+    <section id="tab-factors" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>10-Factor Style Validation Analytics (IC, Rank IC, IR, Sharpe, Turnover)</h2>
+          <button id="btn-refresh-factors" class="btn btn-ghost">Refresh Analytics</button>
+        </div>
+        <div class="table-wrap">
+          <table id="table-factor-stats">
+            <thead>
+              <tr>
+                <th>Factor Style</th><th>IC</th><th>Rank IC</th><th>t-stat</th>
+                <th>Hit Rate</th><th>L/S Return</th><th>L/S Sharpe</th>
+                <th>Info Ratio</th><th>Tracking Err</th><th>Turnover</th><th>Lasso AI Imp</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card chart-card">
+          <h3>Cumulative Long-Short Factor Premia (10 Styles)</h3>
+          <div class="chart-wrap"><canvas id="chart-factor-ls"></canvas></div>
+        </div>
+        <div class="card chart-card">
+          <h3>Lasso L1 AI Factor Feature Importance</h3>
+          <div class="chart-wrap"><canvas id="chart-lasso-imp"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Cross-Factor Return Correlation Matrix (Diversification Structure)</h3>
+        <div class="table-wrap" id="corr-heatmap-wrap"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: OPTIMIZER & AI BENCHMARK -->
+    <section id="tab-compare" class="tab-panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Head-to-Head Benchmark: 11 Static, Risk-Based, ML &amp; RL Strategies</h2>
+          <button id="btn-run-compare" class="btn btn-primary">Run 11-Strategy Benchmark</button>
+        </div>
+        <div class="chart-wrap"><canvas id="chart-compare"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>Strategy Leaderboard (Sorted by Sharpe Ratio)</h3>
+        <div class="table-wrap">
+          <table id="table-compare">
+            <thead>
+              <tr>
+                <th>Method</th><th>Timing</th><th>CAGR</th><th>Excess CAGR</th>
+                <th>Ann. Vol</th><th>Sharpe</th><th>Sortino</th>
+                <th>Info Ratio</th><th>MDD</th><th>Turnover</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: RISK, ATTRIBUTION & STRESS LAB -->
+    <section id="tab-risk" class="tab-panel">
+      <div class="kpi-grid" id="risk-kpis"></div>
+
+      <div class="two-col">
+        <div class="card chart-card">
+          <h3>Factor-Based Performance Attribution (Active Return)</h3>
+          <div class="chart-wrap-sm"><canvas id="chart-factor-attr"></canvas></div>
+        </div>
+        <div class="card chart-card">
+          <h3>Brinson Sector Attribution (Allocation vs Selection)</h3>
+          <div class="chart-wrap-sm"><canvas id="chart-brinson"></canvas></div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>Historical &amp; Hypothetical Stress Scenarios</h3>
+          <div class="table-wrap">
+            <table id="table-stress">
+              <thead>
+                <tr>
+                  <th>Scenario</th><th>Type</th><th>Mkt Shock</th>
+                  <th>Est. Portfolio</th><th>Rel. vs BM</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Reverse Stress Test &amp; Fat-Tail Student-t Monte Carlo</h3>
+          <div id="tail-risk-box" class="info-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: SCREENER & CSV LAB -->
+    <section id="tab-screener" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <h2>Custom Multi-Factor Screener Weights</h2>
+          <div id="screener-sliders" class="slider-grid"></div>
+          <div class="field-row" style="margin-top: 12px;">
+            <div class="field">
+              <label for="screen-sector">Sector Filter</label>
+              <select id="screen-sector"><option value="">All Sectors</option></select>
+            </div>
+            <div class="field" style="display:flex;align-items:flex-end;">
+              <button id="btn-run-screen" class="btn btn-primary btn-full">Screen Universe</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Bring Your Own Market Data (CSV Upload)</h2>
+          <p class="muted">
+            Upload a long-format equity panel CSV containing columns <code>date, ticker, close</code>
+            plus optional fundamental/factor columns (<code>sector, market_cap, pe, pb, roe, sales_growth, dividend_yield, beta, ...</code>).
+          </p>
+          <div class="upload-box">
+            <input type="file" id="csv-file-input" accept=".csv" />
+            <button id="btn-upload-csv" class="btn btn-primary">Upload &amp; Activate CSV</button>
+          </div>
+          <div id="upload-status" class="muted" style="margin-top:10px;"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Top Ranked Equities (with GARP &amp; DuPont ROE Breakdown)</h3>
+        <div class="table-wrap">
+          <table id="table-screener">
+            <thead>
+              <tr>
+                <th>Rank</th><th>Ticker</th><th>Name</th><th>Sector</th>
+                <th>Composite</th><th>GARP</th><th>ROE</th><th>Margin</th>
+                <th>Asset Turn</th><th>Mkt Cap ($B)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>QuantFactor AI v0.1.0 — Open-Source Multi-Factor Portfolio Engine &amp; Service (MIT License)</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
