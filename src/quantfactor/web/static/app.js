@@ -9,6 +9,11 @@ const charts = {};
 let catalog = null;
 let lastBacktest = null;
 
+// Uploaded CSV text (ticker, name, sector) is untrusted: escape it before using innerHTML.
+function escapeHtml(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 function fmtPct(v, digits = 2) {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   return `${(v * 100).toFixed(digits)}%`;
@@ -281,9 +286,9 @@ function renderBacktest(data) {
     .map(
       (h) => `
       <tr>
-        <td><strong>${h.ticker}</strong></td>
-        <td>${h.name}</td>
-        <td>${h.sector}</td>
+        <td><strong>${escapeHtml(h.ticker)}</strong></td>
+        <td>${escapeHtml(h.name)}</td>
+        <td>${escapeHtml(h.sector)}</td>
         <td class="accent">${fmtPct(h.weight, 2)}</td>
         <td class="${h.composite_score >= 0 ? "pos" : "neg"}">${fmtNum(h.composite_score, 2)}</td>
         <td>$${fmtNum(h.market_cap_b, 1)}B</td>
@@ -536,9 +541,9 @@ async function runScreen() {
       (st, idx) => `
       <tr>
         <td>${idx + 1}</td>
-        <td><strong>${st.ticker}</strong></td>
-        <td>${st.name}</td>
-        <td>${st.sector}</td>
+        <td><strong>${escapeHtml(st.ticker)}</strong></td>
+        <td>${escapeHtml(st.name)}</td>
+        <td>${escapeHtml(st.sector)}</td>
         <td class="accent"><strong>${fmtNum(st.composite_score, 2)}</strong></td>
         <td class="${st.garp_score >= 0 ? "pos" : "neg"}">${fmtNum(st.garp_score, 2)}</td>
         <td>${fmtPct(st.dupont.roe, 1)}</td>
