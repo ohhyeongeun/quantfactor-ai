@@ -28,3 +28,12 @@ jobs:
         run: ruff check src tests
       - name: Run pytest
         run: pytest -v
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build Docker image
+        run: docker build -t quantfactor-ai:smoke .
