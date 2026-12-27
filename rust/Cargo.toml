@@ -1,0 +1,11 @@
+[package]
+name = "quantfactor-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency high-speed Rust factor preprocessing and Spinu Risk Parity engine for quantfactor-ai"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

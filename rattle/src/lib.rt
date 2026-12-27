@@ -1,0 +1,46 @@
+// Uncompiled experimental stub following anthropics/rattle contract syntax.
+// See rattle/README.md for toolchain disclaimer.
+
+#[total]
+#[never_panics]
+pub fn clamp_weight_bps(w_bps: u64, lower_bps: u64, upper_bps: u64) -> u64
+    requires lower_bps <= upper_bps,
+    requires upper_bps <= 10_000,
+    ensures result >= lower_bps && result <= upper_bps,
+    ensures w_bps >= lower_bps && w_bps <= upper_bps => result == w_bps,
+{
+    if w_bps < lower_bps {
+        lower_bps
+    } else if w_bps > upper_bps {
+        upper_bps
+    } else {
+        w_bps
+    }
+}
+
+#[total]
+#[never_panics]
+pub fn turnover_cap_step(curr_bps: u64, target_bps: u64, max_step_bps: u64) -> u64
+    requires curr_bps <= 10_000 && target_bps <= 10_000,
+    ensures result <= 10_000,
+    ensures curr_bps <= target_bps => result >= curr_bps && result <= target_bps && (result - curr_bps) <= max_step_bps,
+    ensures curr_bps > target_bps => result <= curr_bps && result >= target_bps && (curr_bps - result) <= max_step_bps,
+{
+    if target_bps >= curr_bps {
+        let diff = target_bps - curr_bps;
+        if diff > max_step_bps { curr_bps + max_step_bps } else { target_bps }
+    } else {
+        let diff = curr_bps - target_bps;
+        if diff > max_step_bps { curr_bps - max_step_bps } else { target_bps }
+    }
+}
+
+#[total]
+#[never_panics]
+pub fn rebalance_triggered(curr_bps: u64, target_bps: u64, band_bps: u64) -> bool
+    requires curr_bps <= 10_000 && target_bps <= 10_000,
+    ensures curr_bps == target_bps => !result,
+{
+    let diff = if curr_bps >= target_bps { curr_bps - target_bps } else { target_bps - curr_bps };
+    diff > band_bps
+}
