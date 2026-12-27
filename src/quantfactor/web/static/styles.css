@@ -312,3 +312,27 @@ code { background: var(--surface-2); padding: 2px 5px; border-radius: 4px; color
   .studio-grid, .two-col { grid-template-columns: 1fr; }
   .controls-panel { position: static; }
 }
+
+/* Web Studio accessibility, tabular-nums, sticky tables & print polish */
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.kpi-card, .metric-card, .card {
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.kpi-card:hover, .metric-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+table { font-variant-numeric: tabular-nums; }
+table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 2;
+}
+@media print {
+  .controls-panel, button { display: none !important; }
+  .card { break-inside: avoid; }
+}

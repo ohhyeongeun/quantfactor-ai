@@ -1,0 +1,9 @@
+-- Uncompiled experimental AnTT specification stub for quantfactor-ai.
+
+module QuantFactor.Specs
+
+prop box_bounded (w lo hi : Nat) : Prop :=
+  lo <= w /\ w <= hi
+
+prop step_bounded (curr next max_step : Nat) : Prop :=
+  (next <= curr + max_step) /\ (curr <= next + max_step)
