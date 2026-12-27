@@ -273,8 +273,16 @@ pub fn run_backtest(
                 } else {
                     0.16
                 };
-                let (ew, turnover, _) =
-                    rebalancer.decide(step, cw, &target_w, alpha_gain, mkt_vol)?;
+                // Crash-guard de-risking (c_scale < 1) is a risk override:
+                // the cost gate must not veto defensive trades.
+                let (ew, turnover, _) = rebalancer.decide_with_risk_override(
+                    step,
+                    cw,
+                    &target_w,
+                    alpha_gain,
+                    mkt_vol,
+                    c_scale < 0.999,
+                )?;
                 (ew, turnover)
             }
         };

@@ -282,17 +282,26 @@ pub fn spearman_corr(x: &[f64], y: &[f64]) -> f64 {
     if n < 3 {
         return 0.0;
     }
-    let ox = argsort_asc(&x[..n]);
-    let oy = argsort_asc(&y[..n]);
-    let mut rx = vec![0.0; n];
-    let mut ry = vec![0.0; n];
-    for (rank, &i) in ox.iter().enumerate() {
-        rx[i] = rank as f64;
+    // Average (fractional) ranks: tied values share the mean of their ranks,
+    // otherwise arbitrary ordering within a tie distorts the correlation.
+    fn average_ranks(values: &[f64]) -> Vec<f64> {
+        let order = argsort_asc(values);
+        let mut ranks = vec![0.0; values.len()];
+        let mut start = 0;
+        while start < order.len() {
+            let mut end = start + 1;
+            while end < order.len() && values[order[end]] == values[order[start]] {
+                end += 1;
+            }
+            let avg = (start + end - 1) as f64 / 2.0;
+            for &i in &order[start..end] {
+                ranks[i] = avg;
+            }
+            start = end;
+        }
+        ranks
     }
-    for (rank, &i) in oy.iter().enumerate() {
-        ry[i] = rank as f64;
-    }
-    pearson_corr(&rx, &ry)
+    pearson_corr(&average_ranks(&x[..n]), &average_ranks(&y[..n]))
 }
 
 /// Lower-triangular Cholesky decomposition L such that L * L^T = A.

@@ -27,8 +27,40 @@ impl RebalanceController {
         expected_alpha_gain: f64,
         market_vol: f64,
     ) -> Result<(Vec<f64>, f64, bool), String> {
+        self.decide_with_risk_override(
+            step_idx,
+            current_weights,
+            target_weights,
+            expected_alpha_gain,
+            market_vol,
+            false,
+        )
+    }
+
+    /// Like `decide`, but a risk override (e.g. the factor crash guard
+    /// de-risking toward the benchmark) executes the target immediately:
+    /// defensive trades must not be blocked by the cost/alpha gate, whose
+    /// expected-alpha estimate is typically zero or negative for them.
+    pub fn decide_with_risk_override(
+        &self,
+        step_idx: usize,
+        current_weights: &[f64],
+        target_weights: &[f64],
+        expected_alpha_gain: f64,
+        market_vol: f64,
+        risk_override: bool,
+    ) -> Result<(Vec<f64>, f64, bool), String> {
         if step_idx == 0 {
             return Ok((target_weights.to_vec(), 0.0, true));
+        }
+        if risk_override {
+            let turnover: f64 = 0.5
+                * target_weights
+                    .iter()
+                    .zip(current_weights.iter())
+                    .map(|(&a, &b)| (a - b).abs())
+                    .sum::<f64>();
+            return Ok((target_weights.to_vec(), turnover, true));
         }
 
         let n = current_weights.len();

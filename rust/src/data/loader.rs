@@ -148,22 +148,13 @@ pub fn load_custom_csv<P: AsRef<Path>>(csv_path: P) -> Result<MarketDataset, Str
         }
     }
 
-    // Forward-fill missing prices and backfill initial NaNs
+    // Forward-fill missing prices after listing only. Pre-listing prices
+    // stay NaN: backfilling them with the first traded price would leak
+    // future information into the backtest (look-ahead bias).
     for j in 0..n_len {
         for i in 1..t_len {
-            if prices[(i, j)].is_nan() {
+            if prices[(i, j)].is_nan() && !prices[(i - 1, j)].is_nan() {
                 prices[(i, j)] = prices[(i - 1, j)];
-            }
-        }
-        if prices[(0, j)].is_nan() {
-            let first_valid = (0..t_len)
-                .map(|i| prices[(i, j)])
-                .find(|v| !v.is_nan())
-                .unwrap_or(100.0);
-            for i in 0..t_len {
-                if prices[(i, j)].is_nan() {
-                    prices[(i, j)] = first_valid;
-                }
             }
         }
     }
@@ -171,7 +162,14 @@ pub fn load_custom_csv<P: AsRef<Path>>(csv_path: P) -> Result<MarketDataset, Str
     let mut returns = Matrix::zeros(t_len, n_len);
     for t in 1..t_len {
         for j in 0..n_len {
-            returns[(t, j)] = prices[(t, j)] / prices[(t - 1, j)].max(1e-8) - 1.0;
+            let (cur, prev) = (prices[(t, j)], prices[(t - 1, j)]);
+            // No return before/without a prior traded price (incl. the
+            // listing month itself).
+            returns[(t, j)] = if cur.is_nan() || prev.is_nan() {
+                0.0
+            } else {
+                cur / prev.max(1e-8) - 1.0
+            };
         }
     }
 

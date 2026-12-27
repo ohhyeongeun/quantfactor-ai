@@ -13,7 +13,7 @@ use quantfactor_rs::factors::{
     compute_factor_analytics, compute_factor_correlation, compute_factor_returns, factor_catalog,
     mad_clip, normalize_cross_section, sector_neutralize, winsorize, FactorEngine,
 };
-use quantfactor_rs::linalg::{dot, eigh_symmetric, mean, std_dev, Matrix};
+use quantfactor_rs::linalg::{dot, eigh_symmetric, mean, spearman_corr, std_dev, Matrix};
 use quantfactor_rs::portfolio::{
     apply_portfolio_constraints, correlation_aware_weights, equal_weights, ewma_covariance,
     hybrid_weights, inverse_volatility_weights, ir_weights, ledoit_wolf_covariance,
@@ -479,4 +479,90 @@ fn test_cli_commands() {
     let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert!(parsed.get("metrics").is_some());
     assert!(parsed.get("attribution").is_some());
+}
+
+
+// =========================================================================
+// Regression tests for Codex review findings on PR #5
+// =========================================================================
+
+#[test]
+fn test_max_drawdown_includes_initial_loss() {
+    // Wealth starts at 1.0, so a first-period loss is a drawdown from the
+    // initial peak, not from the post-loss wealth level.
+    let port = [-0.20, 0.10, 0.05];
+    let bm = [-0.10, 0.05, 0.02];
+    let m = compute_performance_metrics(&port, &bm, &[0.0; 3], 0.0);
+    assert!((m["max_drawdown"] - (-0.20)).abs() < 1e-9, "{:?}", m["max_drawdown"]);
+    assert!((m["benchmark_mdd"] - (-0.10)).abs() < 1e-9, "{:?}", m["benchmark_mdd"]);
+}
+
+#[test]
+fn test_spearman_average_ranks_for_ties() {
+    // Tied x values share the average rank; arbitrary tie ordering would
+    // report a spurious perfect correlation here.
+    let x = [1.0, 1.0, 2.0, 3.0];
+    let y = [1.0, 2.0, 3.0, 4.0];
+    let rho = spearman_corr(&x, &y);
+    assert!((rho - 0.948683).abs() < 1e-6, "rho={rho}");
+}
+
+#[test]
+fn test_sector_neutralization_does_not_revive_illiquid() {
+    // The only Energy name is illiquid and excluded; sector neutralization
+    // toward a benchmark holding Energy must not resurrect it.
+    let raw = [0.60, 0.40, 0.0];
+    let sectors: Vec<String> = ["Tech", "Fin", "Energy"].iter().map(|s| s.to_string()).collect();
+    let adv = [50.0, 50.0, 0.1];
+    let constraints = PortfolioConstraints {
+        max_weight: 0.80,
+        max_sector_weight: 0.80,
+        min_adv_usd: 1.0,
+        sector_neutral: true,
+        max_turnover: None,
+        ..PortfolioConstraints::default()
+    };
+    let bm = [0.40, 0.30, 0.30];
+    let w = apply_portfolio_constraints(&raw, &sectors, &adv, &constraints, None, Some(&bm));
+    assert_eq!(w[2], 0.0, "illiquid name revived: {w:?}");
+    assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn test_risk_override_bypasses_cost_gate() {
+    // A defensive (crash-guard) trade has no expected alpha gain, so the
+    // cost gate alone would veto it; the risk override must execute it.
+    let ctrl = RebalanceController::new("cost_aware", 1, 0.05, 100.0);
+    let cur = [1.0, 0.0];
+    let target = [0.5, 0.5];
+    let (w, to, did) = ctrl.decide(1, &cur, &target, 0.0, 0.18).unwrap();
+    assert!(!did && to == 0.0 && w == cur.to_vec());
+    let (w, to, did) = ctrl
+        .decide_with_risk_override(1, &cur, &target, 0.0, 0.18, true)
+        .unwrap();
+    assert!(did && (to - 0.5).abs() < 1e-12 && w == target.to_vec());
+}
+
+#[test]
+fn test_csv_loader_no_prelisting_backfill() {
+    // BBB lists in month 3: earlier prices must stay NaN (no look-ahead
+    // backfill from the first traded price) and returns start after listing.
+    let dir = tempdir().unwrap();
+    let csv_file = dir.path().join("listing.csv");
+    let csv = "\
+date,ticker,sector,close,market_cap,adv_usd
+2024-01,AAA,Tech,100,10,50
+2024-02,AAA,Tech,110,10,50
+2024-03,AAA,Tech,121,10,50
+2024-04,AAA,Tech,133.1,10,50
+2024-03,BBB,Tech,50,10,50
+2024-04,BBB,Tech,55,10,50
+";
+    std::fs::write(&csv_file, csv).unwrap();
+    let ds = load_custom_csv(&csv_file).unwrap();
+    let bbb = ds.tickers.iter().position(|t| t == "BBB").unwrap();
+    assert!(ds.prices[(0, bbb)].is_nan() && ds.prices[(1, bbb)].is_nan());
+    assert_eq!(ds.prices[(2, bbb)], 50.0);
+    assert_eq!(ds.returns[(2, bbb)], 0.0);
+    assert!((ds.returns[(3, bbb)] - 0.10).abs() < 1e-12);
 }

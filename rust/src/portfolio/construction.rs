@@ -39,12 +39,10 @@ fn apply_sector_caps(
                     for &i in &idx {
                         out[i] = w[i] * (target_sec_w / cur_sec_w);
                     }
-                } else if !idx.is_empty() {
-                    let eq = target_sec_w / idx.len() as f64;
-                    for &i in &idx {
-                        out[i] = eq;
-                    }
                 }
+                // A sector with no current weight stays at zero: equal-weighting
+                // it here would revive names the liquidity filter excluded.
+                // Remaining sectors are renormalized below.
             }
             let s: f64 = out.iter().sum();
             return if s > 1e-12 {
@@ -185,6 +183,22 @@ pub fn apply_portfolio_constraints(
                 for wi in &mut w {
                     *wi /= s;
                 }
+            }
+        }
+    }
+
+    // Liquidity is a hard constraint: sector redistribution and turnover
+    // blending must not revive excluded names.
+    if any_liquid {
+        for i in 0..n {
+            if !liquid[i] {
+                w[i] = 0.0;
+            }
+        }
+        let s: f64 = w.iter().sum();
+        if s > 1e-12 {
+            for wi in &mut w {
+                *wi /= s;
             }
         }
     }

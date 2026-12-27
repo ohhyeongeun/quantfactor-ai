@@ -51,7 +51,7 @@ pub fn compute_performance_metrics(
     let sortino = (mean(&excess) * 12.0) / downside_dev.max(1e-10);
 
     // Drawdowns & Calmar Ratio
-    let mut peak = f64::NEG_INFINITY;
+    let mut peak = 1.0_f64; // initial wealth, so an initial loss is a drawdown
     let mut mdd = 0.0_f64;
     for &w in &wealth {
         if w > peak {
@@ -62,7 +62,7 @@ pub fn compute_performance_metrics(
             mdd = dd;
         }
     }
-    let mut bm_peak = f64::NEG_INFINITY;
+    let mut bm_peak = 1.0_f64;
     let mut bm_mdd = 0.0_f64;
     for &bw in &bm_wealth {
         if bw > bm_peak {
