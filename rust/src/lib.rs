@@ -112,16 +112,26 @@ pub fn risk_contributions(weights: &[f64], cov: &[f64]) -> Vec<f64> {
 }
 
 pub fn winsorize_zscore(values: &[f64], clip_z: f64) -> Vec<f64> {
-    let n = values.len();
-    if n == 0 {
-        return Vec::new();
+    // Missing/non-finite observations stay missing and are excluded from the
+    // cross-sectional moments, matching the Python preprocessing. Otherwise a
+    // single NaN would poison the mean and discard every valid score.
+    let finite: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if finite.is_empty() {
+        return vec![f64::NAN; values.len()];
     }
-    let mean = values.iter().sum::<f64>() / n as f64;
-    let var = values.iter().map(|&v| (v - mean).powi(2)).sum::<f64>() / n as f64;
+    let n = finite.len() as f64;
+    let mean = finite.iter().sum::<f64>() / n;
+    let var = finite.iter().map(|&v| (v - mean).powi(2)).sum::<f64>() / n;
     let std = var.sqrt().max(1e-12);
     values
         .iter()
-        .map(|&v| ((v - mean) / std).clamp(-clip_z, clip_z))
+        .map(|&v| {
+            if v.is_finite() {
+                ((v - mean) / std).clamp(-clip_z, clip_z)
+            } else {
+                f64::NAN
+            }
+        })
         .collect()
 }
 
@@ -143,6 +153,27 @@ mod tests {
         for c in rc {
             assert!((c - 1.0 / 3.0).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn test_winsorize_zscore_missing_observation() {
+        // One missing value must not invalidate the whole cross-section.
+        let z = winsorize_zscore(&[1.0, 2.0, f64::NAN, 4.0], 3.0);
+        assert!(z[2].is_nan());
+        for (i, &v) in z.iter().enumerate() {
+            if i != 2 {
+                assert!(v.is_finite(), "z[{i}] should be finite, got {v}");
+            }
+        }
+        // Moments come from the finite entries only: mean 7/3, so the
+        // ordering of the valid scores is preserved.
+        assert!(z[0] < z[1] && z[1] < z[3]);
+
+        // All-missing and empty inputs stay missing/empty.
+        assert!(winsorize_zscore(&[f64::NAN, f64::INFINITY], 3.0)
+            .iter()
+            .all(|v| v.is_nan()));
+        assert!(winsorize_zscore(&[], 3.0).is_empty());
     }
 
     #[test]
