@@ -17,3 +17,6 @@ venv/
 ocr_output/
 .DS_Store
 Thumbs.db
+
+# Rust
+rust/target/
