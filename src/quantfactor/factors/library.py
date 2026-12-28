@@ -234,6 +234,9 @@ class FactorEngine:
 
     def compute_dupont_decomposition(self, dataset: MarketDataset, t: int = -1) -> list[dict[str, float | str]]:
         """DuPont Decomposition linking Efficiency and Profitability (Ch. 10.3.1)."""
+        required = ("roe", "roa", "asset_turnover", "debt_to_equity")
+        if any(metric not in dataset.raw_metrics for metric in required):
+            return []
         roe = dataset.raw_metrics["roe"][t]
         roa = dataset.raw_metrics["roa"][t]
         at = dataset.raw_metrics["asset_turnover"][t]

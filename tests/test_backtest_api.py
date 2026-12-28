@@ -66,6 +66,33 @@ def test_csv_loader(tmp_path: Path):
     assert "mom_12_1" in ds.raw_metrics
 
 
+def test_screen_without_financial_metrics():
+    rows = ["date,ticker,name,sector,close"]
+    for month in range(1, 37):
+        date = f"{2020 + (month - 1) // 12}-{(month - 1) % 12 + 1:02d}-28"
+        for i in range(12):
+            price = 100 + month * (i % 5 + 1) * 0.3 + (month * (i + 3)) % 7
+            rows.append(f"{date},T{i},Name {i},Sector {i % 3},{price}")
+
+    client = TestClient(app)
+    try:
+        upload = client.post(
+            "/api/upload-csv",
+            files={"file": ("prices.csv", "\n".join(rows).encode())},
+        )
+        assert upload.status_code == 200, upload.text
+
+        screen = client.post(
+            "/api/screen",
+            json={"factor_weights": {"momentum": 1}, "top_n": 5},
+        )
+        assert screen.status_code == 200, screen.text
+        assert len(screen.json()["stocks"]) == 5
+        assert all(stock["dupont"] == {} for stock in screen.json()["stocks"])
+    finally:
+        client.post("/api/reset-dataset")
+
+
 def test_fastapi_endpoints():
     client = TestClient(app)
 
